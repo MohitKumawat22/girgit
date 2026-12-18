@@ -1008,36 +1008,85 @@ export default function ColorSenseApp() {
         {/* IDLE LANDING VIEW */}
         {!isActive && (
           <main className="idle-view" aria-labelledby="idleTitle">
-            <div className="idle-card">
-              <div className="idle-mark" aria-hidden="true">
-                <div className="idle-mark-inner" />
-              </div>
-
-              <div className="idle-copy">
-                <h1 id="idleTitle" className="idle-title">
-                  ColorSense
-                </h1>
-                <p className="idle-tagline">
-                  Hold any object near your webcam. Your pure white display lights it evenly and captures its true color automatically.
-                </p>
-              </div>
-
-              {error && (
-                <div className="error-banner" role="alert">
-                  <strong>{error.title}</strong>
-                  <p>{error.message}</p>
-                  <button className="apple-btn secondary" type="button" onClick={() => void runStartFlow()}>
-                    Try Again
-                  </button>
+            <div className="idle-hero-wrap">
+              <div className="idle-card">
+                <div className="idle-mark" aria-hidden="true">
+                  <div className="idle-mark-inner" />
                 </div>
-              )}
 
-              <button className="apple-btn primary start-cta" type="button" onClick={() => void runStartFlow()}>
-                <span>Start</span>
-              </button>
+                <span className="idle-badge">Free Webcam Alternative to MacBook NoCamera</span>
 
-              <p className="idle-note">100% on-device · Pure white studio lighting · Set brightness to 80–100%</p>
+                <div className="idle-copy">
+                  <h1 id="idleTitle" className="idle-title">
+                    ColorSense
+                  </h1>
+                  <p className="idle-tagline">
+                    Hold any object near your webcam. Instead of needing a Mac ambient light sensor, ColorSense uses your camera invisibly with pure white studio lighting and a minimal full-bleed UI.
+                  </p>
+                </div>
+
+                {error && (
+                  <div className="error-banner" role="alert">
+                    <strong>{error.title}</strong>
+                    <p>{error.message}</p>
+                    <button className="apple-btn secondary" type="button" onClick={() => void runStartFlow()}>
+                      Try Again
+                    </button>
+                  </div>
+                )}
+
+                <button className="apple-btn primary start-cta" type="button" onClick={() => void runStartFlow()}>
+                  <span>Start</span>
+                </button>
+
+                <p className="idle-note">100% on-device · Pure white studio lighting · Set brightness to 80–100%</p>
+              </div>
             </div>
+
+            <section className="seo-section" aria-label="About ColorSense">
+              <div className="seo-grid">
+                <article className="seo-card">
+                  <h2>MacBook NoCamera Alternative</h2>
+                  <p>
+                    Inspired by the minimal UI of MacBook NoCamera, ColorSense runs free in any browser on Windows, macOS, Linux, and ChromeOS using your standard webcam instead of Apple&apos;s hardware sensor.
+                  </p>
+                </article>
+                <article className="seo-card">
+                  <h2>Invisible Webcam + White Light</h2>
+                  <p>
+                    No camera preview clutters the screen. Your pure white display illuminates the object evenly as it approaches, then pours the captured color across the full screen.
+                  </p>
+                </article>
+                <article className="seo-card">
+                  <h2>HEX, RGB, HSL &amp; OKLCH</h2>
+                  <p>
+                    Copies accurate real-world object colors automatically in HEX, RGB, or OKLCH with a 10-color history tray and optional white-paper calibration.
+                  </p>
+                </article>
+              </div>
+
+              <div className="seo-faq">
+                <h2>Frequently Asked Questions</h2>
+                <div className="seo-faq-item">
+                  <h3>How is ColorSense different from MacBook NoCamera?</h3>
+                  <p>
+                    MacBook NoCamera relies on the Mac&apos;s internal ambient light sensor. ColorSense delivers a similar minimal, full-bleed experience using your built-in webcam and CIE LAB color analysis—so it works on any laptop for free.
+                  </p>
+                </div>
+                <div className="seo-faq-item">
+                  <h3>Is any camera footage uploaded or saved?</h3>
+                  <p>
+                    No. All webcam frames are processed locally in memory and never stored or sent to external servers.
+                  </p>
+                </div>
+                <div className="seo-faq-item">
+                  <h3>How do I get the most accurate color reading?</h3>
+                  <p>
+                    Set your laptop display brightness to 80–100% and hold the object 10–25 cm from the webcam until its color fills the center.
+                  </p>
+                </div>
+              </div>
+            </section>
           </main>
         )}
 

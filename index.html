@@ -1,0 +1,1835 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b0d12" />
+  <title>ColorSnap — Live Camera Color Reader</title>
+  <style>
+    /* ==========================================================================
+       DESIGN TOKENS & THEME VARIABLES (Dark default + Light/Dark preference)
+       ========================================================================== */
+    :root {
+      --bg-page: #0b0d12;
+      --bg-elevated: rgba(20, 24, 33, 0.78);
+      --bg-elevated-solid: #151922;
+      --bg-pill: rgba(18, 22, 30, 0.72);
+      --bg-button-secondary: rgba(255, 255, 255, 0.12);
+      --bg-button-secondary-hover: rgba(255, 255, 255, 0.2);
+      --border-glass: rgba(255, 255, 255, 0.14);
+      --border-subtle: rgba(255, 255, 255, 0.08);
+      --text-primary: #f5f7fa;
+      --text-secondary: #a8b2c3;
+      --text-muted: #7c8799;
+      --accent: #4f8cff;
+      --accent-hover: #3b7bff;
+      --accent-text: #ffffff;
+      --danger: #ff5c6c;
+      --warning-bg: rgba(255, 184, 77, 0.16);
+      --warning-border: rgba(255, 184, 77, 0.4);
+      --warning-text: #ffd085;
+      --success: #3dd598;
+      --shadow-soft: 0 12px 36px rgba(0, 0, 0, 0.45);
+      --shadow-pill: 0 4px 16px rgba(0, 0, 0, 0.3);
+      --radius-lg: 24px;
+      --radius-md: 16px;
+      --radius-pill: 999px;
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      --safe-top: env(safe-area-inset-top, 0px);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+      --safe-left: env(safe-area-inset-left, 0px);
+      --safe-right: env(safe-area-inset-right, 0px);
+    }
+
+    @media (prefers-color-scheme: light) {
+      :root {
+        --bg-page: #f2f4f8;
+        --bg-elevated: rgba(255, 255, 255, 0.84);
+        --bg-elevated-solid: #ffffff;
+        --bg-pill: rgba(255, 255, 255, 0.78);
+        --bg-button-secondary: rgba(15, 23, 42, 0.08);
+        --bg-button-secondary-hover: rgba(15, 23, 42, 0.14);
+        --border-glass: rgba(15, 23, 42, 0.1);
+        --border-subtle: rgba(15, 23, 42, 0.06);
+        --text-primary: #111827;
+        --text-secondary: #4b5563;
+        --text-muted: #6b7280;
+        --accent: #2563eb;
+        --accent-hover: #1d4ed8;
+        --accent-text: #ffffff;
+        --warning-bg: rgba(245, 158, 11, 0.14);
+        --warning-border: rgba(217, 119, 6, 0.35);
+        --warning-text: #92400e;
+        --shadow-soft: 0 12px 36px rgba(15, 23, 42, 0.16);
+        --shadow-pill: 0 4px 16px rgba(15, 23, 42, 0.12);
+      }
+    }
+
+    /* ==========================================================================
+       RESET & BASE LAYOUT
+       ========================================================================== */
+    *, *::before, *::after {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      background-color: var(--bg-page);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      -webkit-font-smoothing: antialiased;
+      user-select: none;
+      touch-action: manipulation;
+    }
+
+    button {
+      font: inherit;
+      color: inherit;
+      border: none;
+      background: none;
+      cursor: pointer;
+      padding: 0;
+      margin: 0;
+    }
+
+    button:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    /* ==========================================================================
+       LANDING & ERROR SCREENS
+       ========================================================================== */
+    .screen-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 30;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: calc(20px + var(--safe-top)) calc(20px + var(--safe-right)) calc(20px + var(--safe-bottom)) calc(20px + var(--safe-left));
+      background:
+        radial-gradient(circle at 20% 20%, rgba(79, 140, 255, 0.18), transparent 45%),
+        radial-gradient(circle at 80% 80%, rgba(61, 213, 152, 0.14), transparent 45%),
+        var(--bg-page);
+      transition: opacity 0.28s ease;
+    }
+
+    .landing-card {
+      width: 100%;
+      max-width: 420px;
+      background: var(--bg-elevated);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border: 1px solid var(--border-glass);
+      border-radius: var(--radius-lg);
+      padding: 32px 24px;
+      box-shadow: var(--shadow-soft);
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 18px;
+    }
+
+    .brand-mark {
+      width: 68px;
+      height: 68px;
+      border-radius: 20px;
+      background: conic-gradient(from 140deg, #ff5c6c, #ffb84d, #3dd598, #4f8cff, #a78bfa, #ff5c6c);
+      display: grid;
+      place-items: center;
+      box-shadow: 0 10px 26px rgba(79, 140, 255, 0.28);
+      position: relative;
+    }
+
+    .brand-mark::after {
+      content: "";
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: var(--bg-elevated-solid);
+      border: 3px solid #ffffff;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+    }
+
+    .landing-title {
+      margin: 0;
+      font-size: 1.85rem;
+      font-weight: 750;
+      letter-spacing: -0.025em;
+    }
+
+    .landing-subtitle {
+      margin: 0;
+      font-size: 0.98rem;
+      line-height: 1.5;
+      color: var(--text-secondary);
+      max-width: 32ch;
+    }
+
+    .feature-chips {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    .chip {
+      font-size: 0.78rem;
+      font-weight: 500;
+      color: var(--text-secondary);
+      background: var(--bg-button-secondary);
+      border: 1px solid var(--border-subtle);
+      padding: 6px 12px;
+      border-radius: var(--radius-pill);
+    }
+
+    .btn-primary {
+      width: 100%;
+      min-height: 52px;
+      padding: 14px 22px;
+      border-radius: var(--radius-md);
+      background: var(--accent);
+      color: var(--accent-text);
+      font-size: 1.02rem;
+      font-weight: 650;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      box-shadow: 0 8px 20px rgba(79, 140, 255, 0.34);
+      transition: transform 0.14s ease, background-color 0.16s ease;
+    }
+
+    .btn-primary:hover {
+      background: var(--accent-hover);
+    }
+
+    .btn-primary:active {
+      transform: scale(0.98);
+    }
+
+    .privacy-note {
+      margin: 0;
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      line-height: 1.4;
+    }
+
+    .error-box {
+      width: 100%;
+      padding: 14px 16px;
+      border-radius: var(--radius-md);
+      background: rgba(255, 92, 108, 0.14);
+      border: 1px solid rgba(255, 92, 108, 0.35);
+      color: var(--text-primary);
+      text-align: left;
+      font-size: 0.9rem;
+      line-height: 1.45;
+    }
+
+    .error-box strong {
+      display: block;
+      margin-bottom: 4px;
+      color: var(--danger);
+    }
+
+    /* ==========================================================================
+       CAMERA VIEWPORT & VIDEO LAYER
+       ========================================================================== */
+    .camera-stage {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      background: #000000;
+      overflow: hidden;
+    }
+
+    #cameraVideo {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: center;
+      display: block;
+      background: #000000;
+    }
+
+    #cameraVideo.mirrored {
+      transform: scaleX(-1);
+    }
+
+    /* Tap target layer sits cleanly over the video */
+    .tap-surface {
+      position: absolute;
+      inset: 0;
+      z-index: 2;
+      cursor: crosshair;
+    }
+
+    /* ==========================================================================
+       CROSSHAIR / RETICLE
+       ========================================================================== */
+    .reticle {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 52px;
+      height: 52px;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+      z-index: 4;
+      transition: left 0.18s cubic-bezier(0.22, 1, 0.36, 1), top 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .reticle-ring {
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      border: 2.5px solid #ffffff;
+      box-shadow: 0 0 0 1.5px rgba(0, 0, 0, 0.45), inset 0 0 0 1.5px rgba(0, 0, 0, 0.35);
+    }
+
+    .reticle-dot {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 6px;
+      height: 6px;
+      transform: translate(-50%, -50%);
+      border-radius: 50%;
+      background: #ffffff;
+      box-shadow: 0 0 4px rgba(0, 0, 0, 0.7);
+    }
+
+    .reticle.pulse .reticle-ring {
+      animation: reticle-pulse 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    @keyframes reticle-pulse {
+      0% { transform: scale(1); opacity: 1; }
+      45% { transform: scale(1.38); opacity: 0.9; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+
+    /* ==========================================================================
+       WHITE FLASH OVERLAY (display acts as light source)
+       ========================================================================== */
+    .flash-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      background: #ffffff;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.28s ease-out;
+    }
+
+    .flash-overlay.active {
+      opacity: 1;
+      transition: opacity 0.04s linear;
+    }
+
+    /* ==========================================================================
+       TOP HUD BAR & STATUS PILLS
+       ========================================================================== */
+    .hud-top {
+      position: absolute;
+      top: calc(12px + var(--safe-top));
+      left: calc(12px + var(--safe-left));
+      right: calc(12px + var(--safe-right));
+      z-index: 10;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      pointer-events: none;
+    }
+
+    .hud-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      pointer-events: auto;
+    }
+
+    .btn-hud {
+      min-height: 48px;
+      min-width: 48px;
+      padding: 0 14px;
+      border-radius: var(--radius-pill);
+      background: var(--bg-pill);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--border-glass);
+      color: var(--text-primary);
+      font-size: 0.88rem;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      box-shadow: var(--shadow-pill);
+      transition: transform 0.14s ease, background-color 0.16s ease, border-color 0.16s ease;
+    }
+
+    .btn-hud:active {
+      transform: scale(0.95);
+    }
+
+    .btn-hud.active-state {
+      border-color: var(--accent);
+      background: rgba(79, 140, 255, 0.28);
+      color: #ffffff;
+    }
+
+    .btn-hud.stop-btn {
+      color: var(--danger);
+    }
+
+    .status-banner-wrap {
+      position: absolute;
+      top: calc(70px + var(--safe-top));
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 9;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      width: min(92vw, 420px);
+      pointer-events: none;
+    }
+
+    .status-pill {
+      pointer-events: auto;
+      padding: 7px 14px;
+      border-radius: var(--radius-pill);
+      background: var(--bg-pill);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid var(--border-glass);
+      color: var(--text-primary);
+      font-size: 0.78rem;
+      font-weight: 550;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      box-shadow: var(--shadow-pill);
+      text-align: center;
+    }
+
+    .status-pill.calibrate-prompt {
+      background: rgba(37, 99, 235, 0.88);
+      color: #ffffff;
+      border-color: rgba(255, 255, 255, 0.25);
+    }
+
+    .link-btn {
+      font-size: 0.76rem;
+      font-weight: 700;
+      text-decoration: underline;
+      padding: 4px 6px;
+      color: inherit;
+    }
+
+    /* ==========================================================================
+       BOTTOM DOCK: HISTORY STRIP, SNAP BUTTON & RESULT CARD
+       ========================================================================== */
+    .bottom-dock {
+      position: absolute;
+      left: calc(12px + var(--safe-left));
+      right: calc(12px + var(--safe-right));
+      bottom: calc(12px + var(--safe-bottom));
+      z-index: 12;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      pointer-events: none;
+    }
+
+    .bottom-controls-row {
+      width: 100%;
+      max-width: 520px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      pointer-events: none;
+    }
+
+    .history-strip {
+      pointer-events: auto;
+      display: flex;
+      align-items: center;
+      gap: 2px;
+      padding: 4px 8px;
+      min-height: 56px;
+      border-radius: var(--radius-pill);
+      background: var(--bg-pill);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--border-glass);
+      box-shadow: var(--shadow-pill);
+      overflow-x: auto;
+      max-width: calc(100% - 70px);
+      scrollbar-width: none;
+    }
+
+    .history-strip::-webkit-scrollbar {
+      display: none;
+    }
+
+    .history-empty {
+      font-size: 0.78rem;
+      color: var(--text-secondary);
+      padding: 0 10px;
+      white-space: nowrap;
+    }
+
+    .history-swatch {
+      flex: 0 0 auto;
+      width: 48px;
+      height: 48px;
+      min-width: 48px;
+      min-height: 48px;
+      display: grid;
+      place-items: center;
+      border-radius: 50%;
+    }
+
+    .history-swatch-dot {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      border: 2px solid rgba(255, 255, 255, 0.75);
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+      transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .history-swatch.selected .history-swatch-dot {
+      transform: scale(1.12);
+      border-color: #ffffff;
+      box-shadow: 0 0 0 2.5px var(--accent), 0 2px 10px rgba(0, 0, 0, 0.35);
+    }
+
+    .btn-snap {
+      pointer-events: auto;
+      margin-left: auto;
+      width: 58px;
+      height: 58px;
+      min-width: 58px;
+      min-height: 58px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.94);
+      border: 4px solid rgba(255, 255, 255, 0.38);
+      background-clip: padding-box;
+      box-shadow: var(--shadow-soft);
+      display: grid;
+      place-items: center;
+      color: #111827;
+      transition: transform 0.14s ease;
+    }
+
+    .btn-snap:active {
+      transform: scale(0.92);
+    }
+
+    /* Glass Result Card */
+    .result-card {
+      pointer-events: auto;
+      width: 100%;
+      max-width: 520px;
+      background: var(--bg-elevated);
+      backdrop-filter: blur(22px);
+      -webkit-backdrop-filter: blur(22px);
+      border: 1px solid var(--border-glass);
+      border-radius: var(--radius-lg);
+      padding: 14px;
+      box-shadow: var(--shadow-soft);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      transform: translateY(18px);
+      opacity: 0;
+      transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease;
+    }
+
+    .result-card.visible {
+      transform: translateY(0);
+      opacity: 1;
+    }
+
+    .result-main {
+      display: flex;
+      align-items: stretch;
+      gap: 14px;
+    }
+
+    .result-swatch {
+      width: 96px;
+      min-width: 96px;
+      min-height: 92px;
+      border-radius: 16px;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 6px 16px rgba(0, 0, 0, 0.22);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 8px;
+      text-align: center;
+      transition: background-color 0.2s ease, color 0.2s ease;
+    }
+
+    .swatch-name {
+      font-size: 0.78rem;
+      font-weight: 700;
+      line-height: 1.2;
+      word-break: break-word;
+    }
+
+    .swatch-contrast {
+      margin-top: 4px;
+      font-size: 0.68rem;
+      font-weight: 600;
+      opacity: 0.8;
+    }
+
+    .result-details {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .result-top-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .hex-readout {
+      font-family: var(--font-mono);
+      font-size: 1.65rem;
+      font-weight: 800;
+      letter-spacing: 0.02em;
+      line-height: 1.1;
+      color: var(--text-primary);
+    }
+
+    .btn-copy {
+      min-height: 48px;
+      min-width: 82px;
+      padding: 0 16px;
+      border-radius: 14px;
+      background: var(--accent);
+      color: var(--accent-text);
+      font-size: 0.9rem;
+      font-weight: 650;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      flex-shrink: 0;
+      transition: transform 0.12s ease, background-color 0.16s ease;
+    }
+
+    .btn-copy:active {
+      transform: scale(0.95);
+    }
+
+    .color-values {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+      color: var(--text-secondary);
+    }
+
+    .color-name-line {
+      font-family: var(--font-sans);
+      font-size: 0.86rem;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .exposure-warning {
+      padding: 8px 12px;
+      border-radius: 12px;
+      background: var(--warning-bg);
+      border: 1px solid var(--warning-border);
+      color: var(--warning-text);
+      font-size: 0.8rem;
+      font-weight: 550;
+      line-height: 1.35;
+    }
+
+    /* ==========================================================================
+       TOAST NOTIFICATION
+       ========================================================================== */
+    .toast {
+      position: fixed;
+      top: calc(74px + var(--safe-top));
+      left: 50%;
+      transform: translate(-50%, -12px);
+      z-index: 60;
+      padding: 10px 18px;
+      border-radius: var(--radius-pill);
+      background: var(--bg-elevated-solid);
+      border: 1px solid var(--border-glass);
+      color: var(--text-primary);
+      font-size: 0.88rem;
+      font-weight: 650;
+      box-shadow: var(--shadow-soft);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translate(-50%, 0);
+    }
+
+    /* ==========================================================================
+       LANDSCAPE & SMALL-VIEWPORT RESPONSIVENESS
+       ========================================================================== */
+    @media (orientation: landscape) and (max-height: 540px) {
+      .bottom-dock {
+        flex-direction: row;
+        align-items: flex-end;
+        justify-content: space-between;
+      }
+
+      .bottom-controls-row {
+        width: auto;
+        flex-direction: column-reverse;
+        align-items: flex-start;
+      }
+
+      .history-strip {
+        max-width: 240px;
+      }
+
+      .btn-snap {
+        margin-left: 0;
+      }
+
+      .result-card {
+        max-width: 400px;
+        padding: 12px;
+      }
+
+      .result-swatch {
+        width: 78px;
+        min-width: 78px;
+        min-height: 76px;
+      }
+
+      .hex-readout {
+        font-size: 1.35rem;
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- ========================================================================
+       LANDING / ERROR / PAUSED SCREEN
+       ======================================================================== -->
+  <main id="landingScreen" class="screen-overlay" role="main">
+    <section class="landing-card" aria-labelledby="appTitle">
+      <div class="brand-mark" aria-hidden="true"></div>
+      <h1 id="appTitle" class="landing-title">ColorSnap</h1>
+      <p id="landingSubtitle" class="landing-subtitle">
+        Point your camera at any surface and tap to read its true color with an on-screen white flash.
+      </p>
+
+      <div class="feature-chips" aria-label="Highlights">
+        <span class="chip">15×15 Averaging</span>
+        <span class="chip">White Balance Calibrate</span>
+        <span class="chip">100% On-Device</span>
+      </div>
+
+      <div id="errorBox" class="error-box hidden" role="alert">
+        <strong id="errorTitle">Camera Unavailable</strong>
+        <span id="errorMessage"></span>
+      </div>
+
+      <button id="startBtn" class="btn-primary" type="button">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+          <circle cx="12" cy="13" r="4"></circle>
+        </svg>
+        <span id="startBtnLabel">Start Camera</span>
+      </button>
+
+      <p class="privacy-note">
+        No images are uploaded or stored remotely. Everything runs locally in your browser.
+      </p>
+    </section>
+  </main>
+
+  <!-- ========================================================================
+       LIVE CAMERA WORKSPACE
+       ======================================================================== -->
+  <section id="cameraStage" class="camera-stage hidden" aria-label="Live camera color sampler">
+    <video id="cameraVideo" playsinline webkit-playsinline muted autoplay></video>
+    <canvas id="captureCanvas" class="hidden" aria-hidden="true"></canvas>
+
+    <!-- Fullscreen tap surface for moving sample point & capturing -->
+    <div id="tapSurface" class="tap-surface" role="button" tabindex="0" aria-label="Tap anywhere on video to sample color"></div>
+
+    <!-- Reticle / Crosshair -->
+    <div id="reticle" class="reticle" aria-hidden="true">
+      <div class="reticle-ring"></div>
+      <div class="reticle-dot"></div>
+    </div>
+
+    <!-- Top Controls -->
+    <header class="hud-top">
+      <div class="hud-group">
+        <button id="stopBtn" class="btn-hud stop-btn" type="button" aria-label="Stop camera">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <rect x="5" y="5" width="14" height="14" rx="2"></rect>
+          </svg>
+          <span>Stop</span>
+        </button>
+
+        <button id="flipBtn" class="btn-hud" type="button" aria-label="Switch front and rear camera">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M11 19H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h5"></path>
+            <path d="M13 5h7a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-5"></path>
+            <polyline points="16 2 13 5 16 8"></polyline>
+            <polyline points="8 16 11 19 8 22"></polyline>
+          </svg>
+          <span id="flipLabel">Front</span>
+        </button>
+      </div>
+
+      <div class="hud-group">
+        <button id="calibrateBtn" class="btn-hud" type="button" aria-label="Calibrate white balance with white paper">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="9"></circle>
+            <path d="M12 3v18"></path>
+            <path d="M12 7l5 5-5 5"></path>
+          </svg>
+          <span id="calibrateLabel">Calibrate</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Status Pills (Camera lock / Calibration prompt) -->
+    <div class="status-banner-wrap">
+      <div id="lockStatusPill" class="status-pill hidden"></div>
+      <div id="calibratePill" class="status-pill hidden">
+        <span id="calibratePillText">Point at white paper &amp; tap to calibrate</span>
+        <button id="calibrateResetBtn" class="link-btn hidden" type="button">Reset</button>
+        <button id="calibrateCancelBtn" class="link-btn hidden" type="button">Cancel</button>
+      </div>
+    </div>
+
+    <!-- Bottom Dock: History + Snap + Result Card -->
+    <div class="bottom-dock">
+      <div class="bottom-controls-row">
+        <div id="historyStrip" class="history-strip" aria-label="Recent captured colors">
+          <span class="history-empty">Tap anywhere to snap a color</span>
+        </div>
+
+        <button id="snapBtn" class="btn-snap" type="button" aria-label="Capture color at reticle">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="9"></circle>
+            <circle cx="12" cy="12" r="3" fill="currentColor"></circle>
+          </svg>
+        </button>
+      </div>
+
+      <article id="resultCard" class="result-card hidden" aria-live="polite" aria-label="Captured color details">
+        <div class="result-main">
+          <div id="resultSwatch" class="result-swatch">
+            <span id="swatchName" class="swatch-name">—</span>
+            <span id="swatchLuminance" class="swatch-contrast">—</span>
+          </div>
+
+          <div class="result-details">
+            <div class="result-top-row">
+              <span id="hexValue" class="hex-readout">#000000</span>
+              <button id="copyBtn" class="btn-copy" type="button" aria-label="Copy hex code">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                  <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                </svg>
+                <span>Copy</span>
+              </button>
+            </div>
+
+            <div class="color-name-line" id="colorNameLine">Nearest: —</div>
+
+            <div class="color-values">
+              <span id="rgbValue">RGB(0, 0, 0)</span>
+              <span id="hslValue">HSL(0, 0%, 0%)</span>
+            </div>
+          </div>
+        </div>
+
+        <div id="exposureWarning" class="exposure-warning hidden" role="status"></div>
+      </article>
+    </div>
+  </section>
+
+  <!-- White Flash Overlay -->
+  <div id="flashOverlay" class="flash-overlay" aria-hidden="true"></div>
+
+  <!-- Toast -->
+  <div id="toast" class="toast" role="status" aria-live="polite">Copied!</div>
+
+  <script>
+    (() => {
+      "use strict";
+
+      /* ======================================================================
+         BUILT-IN COLOR LOOKUP (~54 common colors for nearest-name matching)
+         ====================================================================== */
+      const NAMED_COLORS = [
+        { name: "Black", r: 0, g: 0, b: 0 },
+        { name: "Charcoal", r: 54, g: 69, b: 79 },
+        { name: "Dark Gray", r: 85, g: 85, b: 85 },
+        { name: "Slate Gray", r: 112, g: 128, b: 144 },
+        { name: "Gray", r: 128, g: 128, b: 128 },
+        { name: "Silver", r: 192, g: 192, b: 192 },
+        { name: "Light Gray", r: 211, g: 211, b: 211 },
+        { name: "Off White", r: 245, g: 245, b: 240 },
+        { name: "White", r: 255, g: 255, b: 255 },
+        { name: "Ivory", r: 255, g: 255, b: 240 },
+        { name: "Cream", r: 255, g: 253, b: 208 },
+        { name: "Beige", r: 245, g: 245, b: 220 },
+        { name: "Tan", r: 210, g: 180, b: 140 },
+        { name: "Khaki", r: 195, g: 176, b: 145 },
+        { name: "Sand", r: 194, g: 178, b: 128 },
+        { name: "Brown", r: 139, g: 69, b: 19 },
+        { name: "Chocolate", r: 123, g: 63, b: 0 },
+        { name: "Chestnut", r: 149, g: 69, b: 53 },
+        { name: "Terracotta", r: 226, g: 114, b: 91 },
+        { name: "Maroon", r: 128, g: 0, b: 0 },
+        { name: "Crimson", r: 220, g: 20, b: 60 },
+        { name: "Red", r: 255, g: 0, b: 0 },
+        { name: "Scarlet", r: 255, g: 36, b: 0 },
+        { name: "Coral", r: 255, g: 127, b: 80 },
+        { name: "Salmon", r: 250, g: 128, b: 114 },
+        { name: "Rose", r: 255, g: 0, b: 127 },
+        { name: "Pink", r: 255, g: 192, b: 203 },
+        { name: "Hot Pink", r: 255, g: 105, b: 180 },
+        { name: "Magenta", r: 255, g: 0, b: 255 },
+        { name: "Orange", r: 255, g: 165, b: 0 },
+        { name: "Dark Orange", r: 255, g: 140, b: 0 },
+        { name: "Peach", r: 255, g: 218, b: 185 },
+        { name: "Amber", r: 255, g: 191, b: 0 },
+        { name: "Gold", r: 255, g: 215, b: 0 },
+        { name: "Yellow", r: 255, g: 255, b: 0 },
+        { name: "Lemon", r: 255, g: 247, b: 0 },
+        { name: "Olive", r: 128, g: 128, b: 0 },
+        { name: "Lime", r: 50, g: 205, b: 50 },
+        { name: "Chartreuse", r: 127, g: 255, b: 0 },
+        { name: "Mint", r: 152, g: 255, b: 152 },
+        { name: "Green", r: 0, g: 128, b: 0 },
+        { name: "Forest Green", r: 34, g: 139, b: 34 },
+        { name: "Emerald", r: 80, g: 200, b: 120 },
+        { name: "Sage", r: 157, g: 193, b: 131 },
+        { name: "Teal", r: 0, g: 128, b: 128 },
+        { name: "Turquoise", r: 64, g: 224, b: 208 },
+        { name: "Cyan", r: 0, g: 255, b: 255 },
+        { name: "Sky Blue", r: 135, g: 206, b: 235 },
+        { name: "Steel Blue", r: 70, g: 130, b: 180 },
+        { name: "Blue", r: 0, g: 0, b: 255 },
+        { name: "Royal Blue", r: 65, g: 105, b: 225 },
+        { name: "Navy", r: 0, g: 0, b: 128 },
+        { name: "Indigo", r: 75, g: 0, b: 130 },
+        { name: "Purple", r: 128, g: 0, b: 128 },
+        { name: "Violet", r: 148, g: 0, b: 211 },
+        { name: "Lavender", r: 230, g: 230, b: 250 }
+      ];
+
+      /* ======================================================================
+         DOM REFERENCES & APPLICATION STATE
+         ====================================================================== */
+      const els = {
+        landingScreen: document.getElementById("landingScreen"),
+        landingSubtitle: document.getElementById("landingSubtitle"),
+        errorBox: document.getElementById("errorBox"),
+        errorTitle: document.getElementById("errorTitle"),
+        errorMessage: document.getElementById("errorMessage"),
+        startBtn: document.getElementById("startBtn"),
+        startBtnLabel: document.getElementById("startBtnLabel"),
+
+        cameraStage: document.getElementById("cameraStage"),
+        video: document.getElementById("cameraVideo"),
+        canvas: document.getElementById("captureCanvas"),
+        tapSurface: document.getElementById("tapSurface"),
+        reticle: document.getElementById("reticle"),
+
+        stopBtn: document.getElementById("stopBtn"),
+        flipBtn: document.getElementById("flipBtn"),
+        flipLabel: document.getElementById("flipLabel"),
+        calibrateBtn: document.getElementById("calibrateBtn"),
+        calibrateLabel: document.getElementById("calibrateLabel"),
+
+        lockStatusPill: document.getElementById("lockStatusPill"),
+        calibratePill: document.getElementById("calibratePill"),
+        calibratePillText: document.getElementById("calibratePillText"),
+        calibrateResetBtn: document.getElementById("calibrateResetBtn"),
+        calibrateCancelBtn: document.getElementById("calibrateCancelBtn"),
+
+        historyStrip: document.getElementById("historyStrip"),
+        snapBtn: document.getElementById("snapBtn"),
+
+        resultCard: document.getElementById("resultCard"),
+        resultSwatch: document.getElementById("resultSwatch"),
+        swatchName: document.getElementById("swatchName"),
+        swatchLuminance: document.getElementById("swatchLuminance"),
+        hexValue: document.getElementById("hexValue"),
+        copyBtn: document.getElementById("copyBtn"),
+        colorNameLine: document.getElementById("colorNameLine"),
+        rgbValue: document.getElementById("rgbValue"),
+        hslValue: document.getElementById("hslValue"),
+        exposureWarning: document.getElementById("exposureWarning"),
+
+        flashOverlay: document.getElementById("flashOverlay"),
+        toast: document.getElementById("toast")
+      };
+
+      const ctx = els.canvas.getContext("2d", { willReadFrequently: true });
+
+      const state = {
+        stream: null,
+        track: null,
+        facingMode: "environment", // "environment" | "user"
+        rafId: null,
+        isCapturing: false,
+        isCalibratingMode: false,
+        wbGains: null, // { r, g, b } per-channel gain factors when calibrated
+        sampleNorm: { x: 0.5, y: 0.5 }, // normalized reticle position within tapSurface [0..1]
+        history: [], // max 8 color objects
+        activeHistoryIndex: -1,
+        currentColor: null,
+        toastTimer: null,
+        lockTimer: null
+      };
+
+      const SAMPLE_RADIUS = 7; // (7*2 + 1) = 15x15 pixel sampling window
+      const FLASH_HOLD_MS = 340; // White screen illumination duration (300-400 ms)
+      const MAX_HISTORY = 8;
+
+      /* ======================================================================
+         CAMERA STREAM LIFECYCLE & ERROR HANDLING
+         ====================================================================== */
+      function showError(title, message, buttonText = "Retry Camera") {
+        els.errorTitle.textContent = title;
+        els.errorMessage.textContent = message;
+        els.errorBox.classList.remove("hidden");
+        els.startBtnLabel.textContent = buttonText;
+        els.cameraStage.classList.add("hidden");
+        els.landingScreen.classList.remove("hidden");
+      }
+
+      function clearError() {
+        els.errorBox.classList.add("hidden");
+        els.errorMessage.textContent = "";
+      }
+
+      function stopCamera(options = { showLanding: true, pausedByTab: false }) {
+        if (state.lockTimer) {
+          clearTimeout(state.lockTimer);
+          state.lockTimer = null;
+        }
+
+        if (state.rafId !== null) {
+          cancelAnimationFrame(state.rafId);
+          state.rafId = null;
+        }
+
+        if (state.stream) {
+          state.stream.getTracks().forEach((track) => track.stop());
+          state.stream = null;
+        }
+
+        state.track = null;
+        state.isCapturing = false;
+        state.isCalibratingMode = false;
+        els.flashOverlay.classList.remove("active");
+        els.video.srcObject = null;
+
+        if (options.showLanding) {
+          els.cameraStage.classList.add("hidden");
+          els.landingScreen.classList.remove("hidden");
+          els.startBtnLabel.textContent = options.pausedByTab ? "Resume Camera" : "Start Camera";
+          if (options.pausedByTab) {
+            els.landingSubtitle.textContent = "Camera paused while the tab was hidden to save battery and protect privacy.";
+          } else {
+            els.landingSubtitle.textContent = "Point your camera at any surface and tap to read its true color with an on-screen white flash.";
+          }
+        }
+      }
+
+      /**
+       * Lightweight preview animation loop driven by requestAnimationFrame.
+       * Keeps reticle positioning crisp without decoding pixels until the user taps.
+       */
+      function startPreviewLoop() {
+        if (state.rafId !== null) {
+          cancelAnimationFrame(state.rafId);
+        }
+
+        const tick = () => {
+          if (!state.stream) return;
+          // Preview runs natively via <video>; rAF maintains smooth UI synchronization
+          state.rafId = requestAnimationFrame(tick);
+        };
+
+        state.rafId = requestAnimationFrame(tick);
+      }
+
+      /**
+       * Attempt to lock white balance & exposure using MediaTrackConstraints
+       * where the browser/hardware exposes manual or fixed modes.
+       */
+      async function tryLockExposureAndWhiteBalance(track) {
+        if (!track || typeof track.getCapabilities !== "function") {
+          updateLockStatus("Auto Exposure");
+          return;
+        }
+
+        try {
+          const caps = track.getCapabilities();
+          const advancedConstraint = {};
+          const lockedParts = [];
+
+          if (Array.isArray(caps.whiteBalanceMode)) {
+            if (caps.whiteBalanceMode.includes("manual")) {
+              advancedConstraint.whiteBalanceMode = "manual";
+              lockedParts.push("WB");
+            } else if (caps.whiteBalanceMode.includes("fixed")) {
+              advancedConstraint.whiteBalanceMode = "fixed";
+              lockedParts.push("WB");
+            }
+          }
+
+          if (Array.isArray(caps.exposureMode)) {
+            if (caps.exposureMode.includes("manual")) {
+              advancedConstraint.exposureMode = "manual";
+              lockedParts.push("AE");
+            } else if (caps.exposureMode.includes("fixed")) {
+              advancedConstraint.exposureMode = "fixed";
+              lockedParts.push("AE");
+            }
+          }
+
+          if (Object.keys(advancedConstraint).length === 0) {
+            updateLockStatus("Auto WB / AE (hardware lock unsupported)");
+            return;
+          }
+
+          await track.applyConstraints({ advanced: [advancedConstraint] });
+          updateLockStatus(`Locked: ${lockedParts.join(" + ")}`);
+        } catch (err) {
+          // Graceful fallback: many mobile browsers ignore or reject manual locks
+          updateLockStatus("Auto WB / AE");
+        }
+      }
+
+      function updateLockStatus(label) {
+        els.lockStatusPill.textContent = label;
+        els.lockStatusPill.classList.remove("hidden");
+      }
+
+      async function startCamera(requestedFacing = state.facingMode) {
+        clearError();
+
+        // Check secure context (camera requires HTTPS or localhost)
+        if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          showError(
+            "HTTPS or Localhost Required",
+            "Camera access requires a secure context. Please open ColorSnap over HTTPS or http://localhost.",
+            "Retry"
+          );
+          return false;
+        }
+
+        stopCamera({ showLanding: false });
+
+        try {
+          const constraints = {
+            audio: false,
+            video: {
+              facingMode: { ideal: requestedFacing }
+            }
+          };
+
+          const stream = await navigator.mediaDevices.getUserMedia(constraints);
+          state.stream = stream;
+          state.facingMode = requestedFacing;
+          state.track = stream.getVideoTracks()[0] || null;
+
+          // Update mirroring for front-facing camera
+          els.video.classList.toggle("mirrored", state.facingMode === "user");
+          els.flipLabel.textContent = state.facingMode === "environment" ? "Front" : "Rear";
+
+          els.video.srcObject = stream;
+          await els.video.play();
+
+          els.landingScreen.classList.add("hidden");
+          els.cameraStage.classList.remove("hidden");
+
+          // Center reticle initially
+          setReticleNormalized(0.5, 0.5, false);
+          updateCalibrationUI();
+          startPreviewLoop();
+
+          // Give auto-exposure ~650ms to settle before locking AE/AWB
+          state.lockTimer = setTimeout(() => {
+            if (state.track && state.track.readyState === "live") {
+              tryLockExposureAndWhiteBalance(state.track);
+            }
+          }, 650);
+
+          return true;
+        } catch (err) {
+          handleCameraError(err);
+          return false;
+        }
+      }
+
+      function handleCameraError(err) {
+        const name = err && err.name ? err.name : "";
+        if (name === "NotAllowedError" || name === "PermissionDeniedError") {
+          showError(
+            "Camera Permission Denied",
+            "Please allow camera access in your browser settings for this site, then tap Retry."
+          );
+        } else if (name === "NotFoundError" || name === "DevicesNotFoundError") {
+          showError(
+            "No Camera Found",
+            "We could not detect a usable camera on this device. Connect a camera and tap Retry."
+          );
+        } else if (name === "NotReadableError" || name === "TrackStartError") {
+          showError(
+            "Camera In Use",
+            "Your camera appears to be used by another app or tab. Close it and tap Retry."
+          );
+        } else if (name === "SecurityError") {
+          showError(
+            "Secure Context Required",
+            "Camera access requires HTTPS or localhost. Serve this file from a local server or HTTPS."
+          );
+        } else {
+          showError(
+            "Unable to Start Camera",
+            err && err.message ? err.message : "An unexpected error occurred while starting the camera."
+          );
+        }
+      }
+
+      /* ======================================================================
+         RETICLE POSITIONING & COORDINATE MAPPING
+         ====================================================================== */
+      function setReticleNormalized(nx, ny, pulse = true) {
+        const clampedX = Math.max(0.04, Math.min(0.96, nx));
+        const clampedY = Math.max(0.06, Math.min(0.94, ny));
+        state.sampleNorm = { x: clampedX, y: clampedY };
+
+        els.reticle.style.left = `${clampedX * 100}%`;
+        els.reticle.style.top = `${clampedY * 100}%`;
+
+        if (pulse) {
+          els.reticle.classList.remove("pulse");
+          // Force reflow so rapid taps re-trigger CSS keyframe animation
+          void els.reticle.offsetWidth;
+          els.reticle.classList.add("pulse");
+        }
+      }
+
+      /**
+       * Map normalized tap coordinates on the <video> container to exact native
+       * video pixel coordinates, accounting for object-fit: cover cropping
+       * and horizontal mirroring on the front camera.
+       */
+      function mapReticleToVideoPixel() {
+        const vw = els.video.videoWidth;
+        const vh = els.video.videoHeight;
+        if (!vw || !vh) return null;
+
+        const rect = els.video.getBoundingClientRect();
+        if (!rect.width || !rect.height) return null;
+
+        const tapX = state.sampleNorm.x * rect.width;
+        const tapY = state.sampleNorm.y * rect.height;
+
+        // If front camera is mirrored via scaleX(-1), invert X to match raw canvas frame
+        const isMirrored = state.facingMode === "user";
+        const effectiveX = isMirrored ? rect.width - tapX : tapX;
+
+        // object-fit: cover scales uniformly by max ratio and centers overflow
+        const scale = Math.max(rect.width / vw, rect.height / vh);
+        const offsetX = (vw * scale - rect.width) / 2;
+        const offsetY = (vh * scale - rect.height) / 2;
+
+        const px = Math.round((effectiveX + offsetX) / scale);
+        const py = Math.round((tapY + offsetY) / scale);
+
+        return {
+          x: Math.max(0, Math.min(vw - 1, px)),
+          y: Math.max(0, Math.min(vh - 1, py)),
+          vw,
+          vh
+        };
+      }
+
+      /* ======================================================================
+         WHITE FLASH, FRAME CAPTURE & 15x15 OUTLIER-REJECTED SAMPLING
+         ====================================================================== */
+      function triggerCapture() {
+        if (state.isCapturing || !state.stream || els.video.readyState < 2) {
+          return;
+        }
+
+        state.isCapturing = true;
+
+        // 1. Turn display pure white (#FFFFFF) so it illuminates the object evenly
+        els.flashOverlay.classList.add("active");
+
+        // 2. Capture frame at the end of the ~340ms white flash while lit
+        setTimeout(() => {
+          try {
+            const coords = mapReticleToVideoPixel();
+            if (coords) {
+              processFrameAt(coords);
+            }
+          } finally {
+            // 3. Fade flash back smoothly via CSS transition
+            els.flashOverlay.classList.remove("active");
+            setTimeout(() => {
+              state.isCapturing = false;
+            }, 220);
+          }
+        }, FLASH_HOLD_MS);
+      }
+
+      function processFrameAt(coords) {
+        const { x: cx, y: cy, vw, vh } = coords;
+
+        if (els.canvas.width !== vw || els.canvas.height !== vh) {
+          els.canvas.width = vw;
+          els.canvas.height = vh;
+        }
+
+        ctx.drawImage(els.video, 0, 0, vw, vh);
+
+        // Extract 15x15 patch bounds clamped inside video dimensions
+        const x0 = Math.max(0, cx - SAMPLE_RADIUS);
+        const y0 = Math.max(0, cy - SAMPLE_RADIUS);
+        const x1 = Math.min(vw - 1, cx + SAMPLE_RADIUS);
+        const y1 = Math.min(vh - 1, cy + SAMPLE_RADIUS);
+        const patchW = x1 - x0 + 1;
+        const patchH = y1 - y0 + 1;
+
+        const imgData = ctx.getImageData(x0, y0, patchW, patchH).data;
+        const rawRgb = averagePatchWithoutOutliers(imgData);
+
+        if (state.isCalibratingMode) {
+          completeCalibration(rawRgb);
+          return;
+        }
+
+        // Raw brightness check (0-255) for lighting warning before WB gain
+        const rawBrightness = 0.299 * rawRgb.r + 0.587 * rawRgb.g + 0.114 * rawRgb.b;
+
+        // Apply stored white-balance gain factors if calibrated
+        const finalRgb = applyWhiteBalance(rawRgb);
+        const colorRecord = buildColorRecord(finalRgb, rawBrightness);
+
+        addToHistory(colorRecord);
+        renderResultCard(colorRecord);
+      }
+
+      /**
+       * Sample a 15x15 pixel area, discard outliers relative to the spatial
+       * median color (using MAD distance), and average the remaining pixels.
+       */
+      function averagePatchWithoutOutliers(data) {
+        const count = data.length / 4;
+        const pixels = new Array(count);
+        const rs = new Array(count);
+        const gs = new Array(count);
+        const bs = new Array(count);
+
+        for (let i = 0; i < count; i++) {
+          const offset = i * 4;
+          const r = data[offset];
+          const g = data[offset + 1];
+          const b = data[offset + 2];
+          pixels[i] = { r, g, b };
+          rs[i] = r;
+          gs[i] = g;
+          bs[i] = b;
+        }
+
+        rs.sort((a, b) => a - b);
+        gs.sort((a, b) => a - b);
+        bs.sort((a, b) => a - b);
+
+        const mid = Math.floor(count / 2);
+        const medR = rs[mid];
+        const medG = gs[mid];
+        const medB = bs[mid];
+
+        // Compute Euclidean RGB distance of every pixel from the median color
+        const distances = pixels.map((p) => ({
+          p,
+          d: Math.hypot(p.r - medR, p.g - medG, p.b - medB)
+        }));
+
+        const sortedDists = distances.map((item) => item.d).sort((a, b) => a - b);
+        const medianDist = sortedDists[mid];
+
+        // Threshold rejects specular highlights / shadow edges while preserving sensor noise
+        const threshold = Math.max(20, medianDist * 2.5);
+        let inliers = distances.filter((item) => item.d <= threshold).map((item) => item.p);
+
+        if (inliers.length < Math.max(3, Math.floor(count * 0.2))) {
+          // Fallback: keep closest 60% if patch had high variance
+          distances.sort((a, b) => a.d - b.d);
+          const keepCount = Math.max(1, Math.ceil(count * 0.6));
+          inliers = distances.slice(0, keepCount).map((item) => item.p);
+        }
+
+        let sumR = 0;
+        let sumG = 0;
+        let sumB = 0;
+        for (const p of inliers) {
+          sumR += p.r;
+          sumG += p.g;
+          sumB += p.b;
+        }
+
+        return {
+          r: Math.round(sumR / inliers.length),
+          g: Math.round(sumG / inliers.length),
+          b: Math.round(sumB / inliers.length)
+        };
+      }
+
+      /* ======================================================================
+         WHITE BALANCE CALIBRATION
+         ====================================================================== */
+      function enterCalibrationMode() {
+        state.isCalibratingMode = true;
+        updateCalibrationUI();
+        showToast("Point at white paper & tap to calibrate");
+      }
+
+      function cancelCalibrationMode() {
+        state.isCalibratingMode = false;
+        updateCalibrationUI();
+      }
+
+      function resetCalibration() {
+        state.wbGains = null;
+        state.isCalibratingMode = false;
+        updateCalibrationUI();
+        showToast("Calibration reset");
+      }
+
+      function completeCalibration(rgb) {
+        state.isCalibratingMode = false;
+
+        if (rgb.r < 35 && rgb.g < 35 && rgb.b < 35) {
+          updateCalibrationUI();
+          showToast("Too dark for white paper — try brighter light");
+          return;
+        }
+
+        // Balance each channel toward their neutral mean while keeping exposure level stable
+        const avg = (rgb.r + rgb.g + rgb.b) / 3;
+        const clampGain = (val) => Math.max(0.5, Math.min(2.0, val));
+
+        state.wbGains = {
+          r: clampGain(avg / Math.max(1, rgb.r)),
+          g: clampGain(avg / Math.max(1, rgb.g)),
+          b: clampGain(avg / Math.max(1, rgb.b))
+        };
+
+        // Re-lock exposure/WB after calibration if supported
+        if (state.track && state.track.readyState === "live") {
+          tryLockExposureAndWhiteBalance(state.track);
+        }
+
+        updateCalibrationUI();
+        showToast("White balance calibrated!");
+      }
+
+      function applyWhiteBalance(rgb) {
+        if (!state.wbGains) return rgb;
+        const clamp255 = (v) => Math.max(0, Math.min(255, Math.round(v)));
+        return {
+          r: clamp255(rgb.r * state.wbGains.r),
+          g: clamp255(rgb.g * state.wbGains.g),
+          b: clamp255(rgb.b * state.wbGains.b)
+        };
+      }
+
+      function updateCalibrationUI() {
+        const hasCal = Boolean(state.wbGains);
+        els.calibrateBtn.classList.toggle("active-state", hasCal || state.isCalibratingMode);
+        els.calibrateLabel.textContent = state.isCalibratingMode
+          ? "Calibrating..."
+          : hasCal
+            ? "Calibrated"
+            : "Calibrate";
+
+        if (state.isCalibratingMode) {
+          els.calibratePill.classList.add("calibrate-prompt");
+          els.calibratePill.classList.remove("hidden");
+          els.calibratePillText.textContent = "Point at white paper & tap anywhere to calibrate";
+          els.calibrateCancelBtn.classList.remove("hidden");
+          els.calibrateResetBtn.classList.add("hidden");
+        } else if (hasCal) {
+          els.calibratePill.classList.remove("calibrate-prompt");
+          els.calibratePill.classList.remove("hidden");
+          els.calibratePillText.textContent =
+            `WB Gain: R×${state.wbGains.r.toFixed(2)} G×${state.wbGains.g.toFixed(2)} B×${state.wbGains.b.toFixed(2)}`;
+          els.calibrateCancelBtn.classList.add("hidden");
+          els.calibrateResetBtn.classList.remove("hidden");
+        } else {
+          els.calibratePill.classList.add("hidden");
+        }
+      }
+
+      /* ======================================================================
+         COLOR CONVERSIONS, NEAREST NAME, LUMINANCE & RESULT UI
+         ====================================================================== */
+      function rgbToHex({ r, g, b }) {
+        const toHex = (n) => n.toString(16).padStart(2, "0").toUpperCase();
+        return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
+      }
+
+      function rgbToHsl({ r, g, b }) {
+        const rn = r / 255;
+        const gn = g / 255;
+        const bn = b / 255;
+        const max = Math.max(rn, gn, bn);
+        const min = Math.min(rn, gn, bn);
+        const l = (max + min) / 2;
+
+        let h = 0;
+        let s = 0;
+
+        if (max !== min) {
+          const d = max - min;
+          s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+          switch (max) {
+            case rn:
+              h = (gn - bn) / d + (gn < bn ? 6 : 0);
+              break;
+            case gn:
+              h = (bn - rn) / d + 2;
+              break;
+            case bn:
+              h = (rn - gn) / d + 4;
+              break;
+          }
+          h /= 6;
+        }
+
+        return {
+          h: Math.round(h * 360),
+          s: Math.round(s * 100),
+          l: Math.round(l * 100)
+        };
+      }
+
+      /**
+       * Nearest common color name using perceptual redmean-weighted RGB distance.
+       */
+      function findNearestColorName({ r, g, b }) {
+        let bestName = "Unknown";
+        let bestDist = Infinity;
+
+        for (const c of NAMED_COLORS) {
+          const rMean = (r + c.r) / 2;
+          const dr = r - c.r;
+          const dg = g - c.g;
+          const db = b - c.b;
+          const dist =
+            (2 + rMean / 256) * dr * dr +
+            4 * dg * dg +
+            (2 + (255 - rMean) / 256) * db * db;
+
+          if (dist < bestDist) {
+            bestDist = dist;
+            bestName = c.name;
+          }
+        }
+        return bestName;
+      }
+
+      /**
+       * WCAG relative luminance [0..1] for readable black/white text on swatch.
+       */
+      function getRelativeLuminance({ r, g, b }) {
+        const linearize = (channel) => {
+          const c = channel / 255;
+          return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+        };
+        return 0.2126 * linearize(r) + 0.7152 * linearize(g) + 0.0722 * linearize(b);
+      }
+
+      function buildColorRecord(rgb, rawBrightness) {
+        const hex = rgbToHex(rgb);
+        const hsl = rgbToHsl(rgb);
+        const name = findNearestColorName(rgb);
+        const luminance = getRelativeLuminance(rgb);
+
+        let warning = "";
+        if (rawBrightness < 15) {
+          warning = "Sampled area is very dark — move to brighter lighting for better accuracy.";
+        } else if (rawBrightness > 240) {
+          warning = "Sampled area looks overexposed — reduce direct glare or angle away from bright lights.";
+        }
+
+        return { rgb, hex, hsl, name, luminance, warning };
+      }
+
+      function renderResultCard(record) {
+        state.currentColor = record;
+
+        els.resultSwatch.style.backgroundColor = record.hex;
+        // Auto-switch swatch text color between black and white based on luminance
+        const useDarkText = record.luminance > 0.179;
+        els.resultSwatch.style.color = useDarkText ? "#111111" : "#FFFFFF";
+
+        els.swatchName.textContent = record.name;
+        els.swatchLuminance.textContent = useDarkText ? "Light swatch" : "Dark swatch";
+        els.hexValue.textContent = record.hex;
+        els.colorNameLine.textContent = `Nearest: ${record.name}`;
+        els.rgbValue.textContent = `RGB(${record.rgb.r}, ${record.rgb.g}, ${record.rgb.b})`;
+        els.hslValue.textContent = `HSL(${record.hsl.h}°, ${record.hsl.s}%, ${record.hsl.l}%)`;
+
+        if (record.warning) {
+          els.exposureWarning.textContent = record.warning;
+          els.exposureWarning.classList.remove("hidden");
+        } else {
+          els.exposureWarning.classList.add("hidden");
+        }
+
+        els.resultCard.classList.remove("hidden");
+        requestAnimationFrame(() => {
+          els.resultCard.classList.add("visible");
+        });
+      }
+
+      /* ======================================================================
+         HISTORY STRIP (LAST 8 COLORS)
+         ====================================================================== */
+      function addToHistory(record) {
+        state.history.unshift(record);
+        if (state.history.length > MAX_HISTORY) {
+          state.history.length = MAX_HISTORY;
+        }
+        state.activeHistoryIndex = 0;
+        renderHistoryStrip();
+      }
+
+      function renderHistoryStrip() {
+        els.historyStrip.innerHTML = "";
+
+        if (state.history.length === 0) {
+          const empty = document.createElement("span");
+          empty.className = "history-empty";
+          empty.textContent = "Tap anywhere to snap a color";
+          els.historyStrip.appendChild(empty);
+          return;
+        }
+
+        state.history.forEach((item, index) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "history-swatch";
+          if (index === state.activeHistoryIndex) {
+            btn.classList.add("selected");
+          }
+          btn.title = `${item.name} (${item.hex})`;
+          btn.setAttribute("aria-label", `Select ${item.name} ${item.hex}`);
+
+          const dot = document.createElement("span");
+          dot.className = "history-swatch-dot";
+          dot.style.backgroundColor = item.hex;
+          btn.appendChild(dot);
+          btn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            state.activeHistoryIndex = index;
+            renderHistoryStrip();
+            renderResultCard(item);
+          });
+          els.historyStrip.appendChild(btn);
+        });
+      }
+
+      /* ======================================================================
+         CLIPBOARD COPY WITH FALLBACK & TOAST
+         ====================================================================== */
+      async function copyCurrentHex() {
+        if (!state.currentColor) return;
+        const text = state.currentColor.hex;
+
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(text);
+          } else {
+            fallbackCopyText(text);
+          }
+          showToast(`Copied ${text}!`);
+        } catch (err) {
+          try {
+            fallbackCopyText(text);
+            showToast(`Copied ${text}!`);
+          } catch (fallbackErr) {
+            showToast("Copy failed — copy manually");
+          }
+        }
+      }
+
+      function fallbackCopyText(text) {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        ta.setAttribute("readonly", "");
+        ta.style.position = "fixed";
+        ta.style.top = "-9999px";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        ta.setSelectionRange(0, text.length);
+        const ok = document.execCommand("copy");
+        document.body.removeChild(ta);
+        if (!ok) {
+          throw new Error("execCommand copy returned false");
+        }
+      }
+
+      function showToast(message) {
+        els.toast.textContent = message;
+        els.toast.classList.add("show");
+        if (state.toastTimer) {
+          clearTimeout(state.toastTimer);
+        }
+        state.toastTimer = setTimeout(() => {
+          els.toast.classList.remove("show");
+        }, 1900);
+      }
+
+      /* ======================================================================
+         EVENT LISTENERS
+         ====================================================================== */
+      els.startBtn.addEventListener("click", () => {
+        startCamera(state.facingMode);
+      });
+
+      els.stopBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        stopCamera({ showLanding: true, pausedByTab: false });
+      });
+
+      els.flipBtn.addEventListener("click", async (e) => {
+        e.stopPropagation();
+        const nextFacing = state.facingMode === "environment" ? "user" : "environment";
+        const previousFacing = state.facingMode;
+        const ok = await startCamera(nextFacing);
+        if (!ok) {
+          // Restore previous facing mode label if switch failed
+          state.facingMode = previousFacing;
+        }
+      });
+
+      els.calibrateBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        if (state.isCalibratingMode) {
+          cancelCalibrationMode();
+        } else {
+          enterCalibrationMode();
+        }
+      });
+
+      els.calibrateCancelBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        cancelCalibrationMode();
+      });
+
+      els.calibrateResetBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        resetCalibration();
+      });
+
+      // Tapping anywhere on the video moves the reticle there & triggers white flash capture
+      els.tapSurface.addEventListener("pointerdown", (e) => {
+        if (e.button !== undefined && e.button !== 0) return;
+        const rect = els.tapSurface.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+
+        const nx = (e.clientX - rect.left) / rect.width;
+        const ny = (e.clientY - rect.top) / rect.height;
+        setReticleNormalized(nx, ny, true);
+        triggerCapture();
+      });
+
+      els.tapSurface.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          setReticleNormalized(state.sampleNorm.x, state.sampleNorm.y, true);
+          triggerCapture();
+        }
+      });
+
+      els.snapBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        setReticleNormalized(state.sampleNorm.x, state.sampleNorm.y, true);
+        triggerCapture();
+      });
+
+      els.copyBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        copyCurrentHex();
+      });
+
+      // Stop camera stream automatically when tab becomes hidden or page unloads
+      document.addEventListener("visibilitychange", () => {
+        if (document.hidden && state.stream) {
+          stopCamera({ showLanding: true, pausedByTab: true });
+        }
+      });
+
+      window.addEventListener("pagehide", () => {
+        if (state.stream) {
+          stopCamera({ showLanding: true, pausedByTab: true });
+        }
+      });
+    })();
+  </script>
+</body>
+</html>

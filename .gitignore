@@ -1,0 +1,15 @@
+# Dependencies & builds
+node_modules/
+.next/
+out/
+.venv/
+__pycache__/
+*.py[cod]
+
+# Temporary caches
+.tmp-*/
+*.pt
+
+# Environment
+.env
+.env*.local

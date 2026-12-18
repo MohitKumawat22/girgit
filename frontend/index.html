@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ColorSense</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- Hidden webcam capture pipeline: never shown anywhere in the UI -->
+  <video id="hiddenVideo" playsinline muted autoplay aria-hidden="true"></video>
+  <canvas id="offscreenCanvas" width="640" height="480" aria-hidden="true"></canvas>
+
+  <!-- Full-screen white light source overlay + radial webcam light bloom -->
+  <div id="whiteOverlay" class="white-overlay" aria-hidden="true"></div>
+  <div id="whiteBloom" class="white-bloom" aria-hidden="true"></div>
+
+  <!-- Signature "Got it" color wave expanding from top-center webcam -->
+  <div id="colorWave" class="color-wave" aria-hidden="true"></div>
+
+  <!-- Full-bleed Apple-inspired white canvas -->
+  <div id="appShell" class="app-shell state-idle">
+    <!-- Subtle luminous aura beneath the laptop webcam -->
+    <div id="webcamAura" class="webcam-aura" aria-hidden="true"></div>
+
+    <!-- IDLE LANDING VIEW (Apple Light Minimal) -->
+    <main id="idleView" class="idle-view active" aria-labelledby="idleTitle">
+      <div class="idle-card">
+        <div class="idle-mark" aria-hidden="true">
+          <div class="idle-mark-inner"></div>
+        </div>
+
+        <div class="idle-copy">
+          <h1 id="idleTitle" class="idle-title">ColorSense</h1>
+          <p class="idle-tagline">
+            Hold any object near your webcam. Your pure white display lights it evenly and captures its true color automatically.
+          </p>
+        </div>
+
+        <div id="errorBanner" class="error-banner hidden" role="alert">
+          <strong id="errorTitle">Unable to access webcam</strong>
+          <p id="errorMessage"></p>
+          <button id="errorRetryBtn" class="apple-btn secondary" type="button">Try Again</button>
+        </div>
+
+        <button id="startBtn" class="apple-btn primary start-cta" type="button">
+          <span>Start</span>
+        </button>
+
+        <p class="idle-note">
+          100% on-device · Pure white studio lighting · Set brightness to 80–100%
+        </p>
+      </div>
+    </main>
+
+    <!-- ACTIVE LIVE STAGE -->
+    <main id="liveStage" class="live-stage hidden" aria-live="polite">
+      <!-- Center focal prompt + thin Apple progress line -->
+      <div class="center-focal">
+        <div id="copiedPill" class="copied-pill hidden" role="status">
+          <span aria-hidden="true">✓</span>
+          <span id="copiedPillText">Copied #000000</span>
+        </div>
+
+        <h2 id="centerPrompt" class="center-prompt">Hold up an object</h2>
+
+        <div id="progressTrack" class="progress-track hidden" aria-hidden="true">
+          <div id="progressFill" class="progress-fill"></div>
+        </div>
+
+        <p id="hintBanner" class="hint-line hidden" role="status">
+          Hold object 10–25 cm from webcam · Set brightness to 80–100%
+        </p>
+
+        <div id="wsBanner" class="ws-line hidden" role="status">
+          <span id="wsBannerText">Reconnecting...</span>
+          <button id="wsReconnectBtn" class="inline-link" type="button">Retry</button>
+        </div>
+      </div>
+
+      <!-- Bottom HUD: Left Hex + Meta | Center Shortcut Bar | Right Color Values -->
+      <footer class="hud-bottom">
+        <div class="hud-left">
+          <button id="hexDisplayBtn" class="hex-button" type="button" title="Click to copy color">
+            <span id="resultHex" class="hex-large">—</span>
+          </button>
+          <div id="scanMeta" class="scan-meta">Ready to sample</div>
+          <div class="brand-row">
+            <span class="brand-wordmark">ColorSense</span>
+            <span id="objectTag" class="object-tag"></span>
+          </div>
+        </div>
+
+        <nav class="hud-shortcuts" aria-label="Controls and shortcuts">
+          <button id="stopBtn" class="shortcut-btn" type="button">
+            <kbd>esc</kbd><span>Quit</span>
+          </button>
+          <button id="historyToggleBtn" class="shortcut-btn" type="button" aria-expanded="false" aria-controls="colorsDrawer">
+            <kbd>D</kbd><span>Your colors</span>
+          </button>
+          <button id="copyFormatBtn" class="shortcut-btn" type="button" title="Copy color (C) · Switch format (V)">
+            <kbd>C</kbd><span id="copyFormatLabel">Copy as hex, rgb or oklch</span>
+          </button>
+          <button id="howItWorksBtn" class="shortcut-btn" type="button" aria-expanded="false" aria-controls="infoDrawer">
+            <kbd>?</kbd><span>How it works &amp; Calibrate</span>
+          </button>
+          <button id="scanAgainBtn" class="shortcut-btn" type="button">
+            <kbd>space</kbd><span>White screen</span>
+          </button>
+        </nav>
+
+        <div class="hud-right">
+          <span id="valuesReadout" class="values-readout"></span>
+        </div>
+      </footer>
+    </main>
+  </div>
+
+  <!-- Apple Frosted Sheet: "Your colors" (Last 10 Colors) -->
+  <aside id="colorsDrawer" class="apple-sheet hidden" aria-label="Your captured colors">
+    <div class="sheet-head">
+      <span>Your colors</span>
+      <button id="closeColorsBtn" class="sheet-close" type="button" aria-label="Close colors">✕</button>
+    </div>
+    <div id="historyList" class="history-grid">
+      <span class="sheet-empty">No colors captured yet.</span>
+    </div>
+  </aside>
+
+  <!-- Apple Frosted Sheet: "How it works & Calibration" -->
+  <aside id="infoDrawer" class="apple-sheet hidden" aria-label="How it works and calibration">
+    <div class="sheet-head">
+      <span>How it works &amp; Calibration</span>
+      <button id="closeInfoBtn" class="sheet-close" type="button" aria-label="Close info">✕</button>
+    </div>
+
+    <p class="sheet-copy">
+      The display stays pure white while searching so your laptop acts as a soft studio light. Hold any colored object 10–25 cm from the webcam; when the color fills the center, ColorSense reads its dominant LAB color and fills the screen.
+    </p>
+
+    <div class="sheet-actions">
+      <button id="calibratePaperBtn" class="apple-btn primary" type="button">
+        Calibrate with white paper
+      </button>
+      <button id="resetCalibrationBtn" class="apple-btn secondary" type="button">
+        Reset calibration
+      </button>
+    </div>
+
+    <div class="sheet-stats">
+      <div><span>White Balance</span><strong id="calStatusText">Neutral auto</strong></div>
+      <div><span>Camera Lock</span><strong id="lockStatusText">Waiting</strong></div>
+      <div><span>Backend</span><strong id="backendStatusText">Disconnected</strong></div>
+    </div>
+
+    <p class="sheet-tip">
+      Tip: Set laptop brightness to 80–100%. Press <kbd>V</kbd> to switch copy format (`hex` / `rgb` / `oklch`), or <kbd>space</kbd> to return to pure white light.
+    </p>
+  </aside>
+
+  <script src="app.js"></script>
+</body>
+</html>

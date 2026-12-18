@@ -8,6 +8,7 @@ import {
   buildColorRecord,
   formatColorValue,
 } from "@/lib/color";
+import { ClientVisionSession } from "@/lib/clientVision";
 
 const FRAME_INTERVAL_MS = 150;
 const CLOSE_HOLD_MS = 560;
@@ -26,15 +27,19 @@ interface CameraErrorState {
   message: string;
 }
 
-function resolveWsUrl(): string {
+function resolveWsUrl(): string | null {
   const configured = process.env.NEXT_PUBLIC_WS_URL?.trim();
   if (configured) return configured;
-  if (typeof window === "undefined") return "ws://127.0.0.1:8000/ws";
+  if (typeof window === "undefined") return null;
 
   const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
   const isLocalHost =
     window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1";
-  if (isLocalHost && window.location.port !== "8000") {
+  if (!isLocalHost) {
+    // Hosted on Vercel / static host without NEXT_PUBLIC_WS_URL -> use on-device browser vision
+    return null;
+  }
+  if (window.location.port !== "8000") {
     return `${proto}//${window.location.hostname}:8000/ws`;
   }
   return `${proto}//${window.location.host}/ws`;
@@ -80,6 +85,8 @@ export default function ColorSenseApp() {
   const wakeLockRef = useRef<WakeLockSentinel | null>(null);
 
   const wsRef = useRef<WebSocket | null>(null);
+  const visionModeRef = useRef<"ws" | "browser">("ws");
+  const clientVisionRef = useRef<ClientVisionSession | null>(null);
   const wsReconnectAttemptRef = useRef(0);
   const wsReconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const intentionalCloseRef = useRef(false);
@@ -203,6 +210,14 @@ export default function ColorSenseApp() {
   }, []);
 
   const sendWsMessage = useCallback((payload: Record<string, unknown>): boolean => {
+    if (visionModeRef.current === "browser") {
+      if (payload.type === "reset_scan") {
+        clientVisionRef.current?.resetScan();
+      } else if (payload.type === "reset_calibration") {
+        clientVisionRef.current?.resetCalibration();
+      }
+      return true;
+    }
     const ws = wsRef.current;
     if (!ws || ws.readyState !== WebSocket.OPEN) return false;
     ws.send(JSON.stringify(payload));
@@ -469,6 +484,11 @@ export default function ColorSenseApp() {
   );
 
   const connectWebSocket = useCallback((): Promise<void> => {
+    const wsUrl = resolveWsUrl();
+    if (!wsUrl) {
+      return Promise.reject(new Error("No WebSocket URL configured"));
+    }
+
     const existing = wsRef.current;
     if (existing && (existing.readyState === WebSocket.OPEN || existing.readyState === WebSocket.CONNECTING)) {
       return Promise.resolve();
@@ -478,12 +498,24 @@ export default function ColorSenseApp() {
     setBackendStatus("Connecting...");
 
     return new Promise((resolve, reject) => {
-      const ws = new WebSocket(resolveWsUrl());
+      const ws = new WebSocket(wsUrl);
       wsRef.current = ws;
       let settled = false;
+      const connectTimeout = setTimeout(() => {
+        if (!settled) {
+          settled = true;
+          try {
+            ws.close();
+          } catch {
+            // Ignore
+          }
+          reject(new Error("WebSocket connection timed out"));
+        }
+      }, 2200);
 
       const scheduleReconnect = () => {
         if (wsReconnectTimerRef.current || intentionalCloseRef.current || !streamRef.current) return;
+        if (visionModeRef.current === "browser") return;
         const delayMs = Math.min(15000, 1000 * Math.pow(2, wsReconnectAttemptRef.current));
         wsReconnectAttemptRef.current += 1;
         const secs = Math.round(delayMs / 1000);
@@ -500,6 +532,7 @@ export default function ColorSenseApp() {
       };
 
       ws.addEventListener("open", () => {
+        clearTimeout(connectTimeout);
         wsReconnectAttemptRef.current = 0;
         if (wsReconnectTimerRef.current) {
           clearTimeout(wsReconnectTimerRef.current);
@@ -547,6 +580,7 @@ export default function ColorSenseApp() {
       });
 
       ws.addEventListener("close", () => {
+        clearTimeout(connectTimeout);
         isBackendBusyRef.current = false;
         if (busyResetTimerRef.current) {
           clearTimeout(busyResetTimerRef.current);
@@ -558,15 +592,17 @@ export default function ColorSenseApp() {
           reject(new Error("WebSocket closed before opening"));
         }
 
-        if (!intentionalCloseRef.current) {
+        if (!intentionalCloseRef.current && visionModeRef.current === "ws") {
           scheduleReconnect();
-        } else {
+        } else if (visionModeRef.current === "ws") {
           setBackendStatus("Disconnected");
         }
       });
 
       ws.addEventListener("error", () => {
-        setBackendStatus("Error");
+        if (visionModeRef.current === "ws") {
+          setBackendStatus("Error");
+        }
       });
     });
   }, [processAnalysis, showCopiedPill]);
@@ -600,7 +636,18 @@ export default function ColorSenseApp() {
     setShowHint(false);
 
     frameTimerRef.current = setInterval(() => {
-      if (!isScanningRef.current || isBackendBusyRef.current) return;
+      if (!isScanningRef.current) return;
+
+      if (visionModeRef.current === "browser") {
+        const video = videoRef.current;
+        const engine = clientVisionRef.current;
+        if (!video || !engine) return;
+        const analysis = engine.analyzeVideo(video);
+        processAnalysis(analysis);
+        return;
+      }
+
+      if (isBackendBusyRef.current) return;
       if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) return;
 
       const image = captureJpegFrame();
@@ -613,7 +660,7 @@ export default function ColorSenseApp() {
 
       sendWsMessage({ type: "frame", image });
     }, FRAME_INTERVAL_MS);
-  }, [captureJpegFrame, sendWsMessage, stopScanningLoop]);
+  }, [captureJpegFrame, processAnalysis, sendWsMessage, stopScanningLoop]);
 
   const startWebcam = useCallback(async (): Promise<boolean> => {
     setError(null);
@@ -708,13 +755,18 @@ export default function ColorSenseApp() {
 
     try {
       await connectWebSocket();
+      visionModeRef.current = "ws";
     } catch {
-      setError({
-        title: "Backend Unavailable",
-        message: "Could not connect to the Python vision backend (/ws). Start backend/main.py or run.py.",
-      });
-      stopCameraAndSession(true);
-      return;
+      // Seamless automatic fallback to on-device browser vision (for Vercel / serverless hosting)
+      closeWebSocket(true);
+      visionModeRef.current = "browser";
+      if (!clientVisionRef.current) {
+        clientVisionRef.current = new ClientVisionSession();
+      } else {
+        clientVisionRef.current.resetScan();
+      }
+      setWsBannerText(null);
+      setBackendStatus("On-device (Browser)");
     }
 
     // Brief baseline capture under pure white screen
@@ -724,9 +776,11 @@ export default function ColorSenseApp() {
     updatePromptSmooth("Calibrating ambient light");
     await sleep(BASELINE_HOLD_MS);
 
-    const baselineImg = captureJpegFrame();
-    if (baselineImg) {
-      sendWsMessage({ type: "baseline", image: baselineImg });
+    if (visionModeRef.current === "ws") {
+      const baselineImg = captureJpegFrame();
+      if (baselineImg) {
+        sendWsMessage({ type: "baseline", image: baselineImg });
+      }
     }
     setLightOpacity(0);
     setShowProgress(false);
@@ -736,12 +790,12 @@ export default function ColorSenseApp() {
     startScanningLoop();
   }, [
     captureJpegFrame,
+    closeWebSocket,
     connectWebSocket,
     idlePromptText,
     sendWsMessage,
     startScanningLoop,
     startWebcam,
-    stopCameraAndSession,
     updatePromptSmooth,
   ]);
 
@@ -756,9 +810,19 @@ export default function ColorSenseApp() {
     updatePromptSmooth("Hold white paper in front of webcam");
     await sleep(750);
 
-    const image = captureJpegFrame();
-    if (image) {
-      sendWsMessage({ type: "calibrate_white", image });
+    if (visionModeRef.current === "browser") {
+      const video = videoRef.current;
+      const engine = clientVisionRef.current;
+      if (video && engine) {
+        const res = engine.calibrateWhitePaperFromVideo(video);
+        setCalStatus(res.ok ? "White paper" : calStatus);
+        showCopiedPill(res.message);
+      }
+    } else {
+      const image = captureJpegFrame();
+      if (image) {
+        sendWsMessage({ type: "calibrate_white", image });
+      }
     }
 
     setLightOpacity(0);
@@ -766,7 +830,7 @@ export default function ColorSenseApp() {
     setProgressPct(0);
     updatePromptSmooth(idlePromptText());
     startScanningLoop();
-  }, [captureJpegFrame, idlePromptText, sendWsMessage, startScanningLoop, stopScanningLoop, updatePromptSmooth]);
+  }, [calStatus, captureJpegFrame, idlePromptText, sendWsMessage, showCopiedPill, startScanningLoop, stopScanningLoop, updatePromptSmooth]);
 
   const triggerManualNextScan = useCallback(() => {
     if (!isActiveRef.current) return;

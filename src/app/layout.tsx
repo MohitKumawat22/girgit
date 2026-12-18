@@ -1,7 +1,8 @@
 import type { Metadata, Viewport } from "next";
+import { getEnvSiteUrl } from "@/lib/siteUrl";
 import "./globals.css";
 
-const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || "https://girgit.vercel.app").replace(/\/$/, "");
+const siteUrl = getEnvSiteUrl();
 
 export const viewport: Viewport = {
   width: "device-width",
